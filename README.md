@@ -1,0 +1,19 @@
+# AnchorOS · Mi agenda
+
+Aplicación de colaboradoras para consultar sus citas. Interfaz React y aplicación móvil Tauri/Rust, con iOS como primer destino.
+
+## Desarrollo
+
+1. Ejecuta `npm ci` y copia `.env.example` a `.env.local`.
+2. Configura la URL y la clave **publicable** del Supabase de AnchorOS.
+3. Aplica `backend/colaboradoras.sql` en el entorno de pruebas de AnchorOS, después de sus migraciones. Las funciones requieren un perfil activo, una membresía activa y un registro activo de staff. La agenda solo devuelve citas asignadas a ese perfil, usando la fecha local de la organización.
+4. Ejecuta `npm run dev`. Usa una cuenta de colaboradora existente con correo y contraseña. La recuperación usa el enlace web de AnchorOS, que debe estar permitido en la configuración de Auth.
+5. Ejecuta `npm run build` para verificar TypeScript y compilar la interfaz.
+
+## iPhone y Android
+
+Con Rust y Xcode completo en macOS, ejecuta `npm run tauri -- ios init` para generar el proyecto iOS. Configura la firma para el identificador `mx.anchor23.colaboradoras` y usa `npm run tauri -- ios build --open` para abrir el proyecto de distribución. Para el piloto usa un iPhone real con una cuenta de pruebas.
+
+Para Android, instala el SDK y NDK y ejecuta `npm run tauri -- android init`. Configura la firma de Android y compila con `npm run tauri -- android build --apk`.
+
+La agenda se actualiza al volver a la app y periódicamente mientras está visible. Queda pendiente el push nativo con APNs y FCM, incluido el registro y la desvinculación de dispositivos, y la apertura de la cita al tocar el aviso.

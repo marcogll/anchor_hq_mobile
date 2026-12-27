@@ -1,0 +1,19 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Mi agenda",
+  "version": "0.1.0",
+  "identifier": "mx.anchor23.colaboradoras",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "Mi agenda", "width": 430, "height": 850 }],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": { "active": true }
+}
