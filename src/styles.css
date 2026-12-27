@@ -35,3 +35,7 @@ button:disabled { opacity: .55; cursor: default; }
 .appointment small { grid-column: 2; color: #4b6157; }
 .details, .empty { padding: .9rem 1rem; margin: 0; }
 .details { border-top: 1px solid #dce1d7; }
+.views { display: flex; gap: .5rem; margin-block: 1.25rem; }
+.views button { flex: 1; }
+.update { display: grid; gap: .35rem; text-align: left; width: 100%; border: 0; padding: 1rem; }
+.update small { color: #4b6157; }

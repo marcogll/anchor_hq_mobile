@@ -1,24 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient, type Session } from '@supabase/supabase-js';
+import { Updates, statusLabels, type Appointment } from './Updates';
 import './styles.css';
 
 type Organization = { id: string; name: string; timezone: string };
-type Appointment = {
-  id: string;
-  starts_at: string;
-  ends_at: string;
-  status: string;
-  service: string;
-  branch: string;
-  timezone: string;
-};
-
-const statusLabels: Record<string, string> = {
-  pending_deposit: 'Anticipo pendiente', deposit_paid: 'Anticipo pagado',
-  confirmed: 'Confirmada', checked_in: 'Llegó', in_service: 'En servicio',
-  completed: 'Completada', cancelled: 'Cancelada', no_show: 'No asistió',
-};
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -164,6 +150,7 @@ function Staff({ session }: { session: Session }) {
   const [orgId, setOrgId] = useState('');
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState<'agenda' | 'updates'>('agenda');
   useEffect(() => {
     let active = true;
     async function load() {
@@ -188,7 +175,7 @@ function Staff({ session }: { session: Session }) {
       const { error } = await client!.auth.signOut({ scope: 'local' });
       if (error) window.alert('No se pudo cerrar la sesión.');
     }}>Cerrar sesión</button></header>
-    <h1>Mi agenda</h1>
+    <h1>{view === 'agenda' ? 'Mi agenda' : 'Avisos'}</h1>
     {error ? <p role="alert">No se pudo verificar tu acceso. <button onClick={() => {
       setError(false);
       setAttempt(attempt + 1);
@@ -201,7 +188,13 @@ function Staff({ session }: { session: Session }) {
             {organizations.map((org) => <option value={org.id} key={org.id}>{org.name}</option>)}
           </select></label>
           : <p className="organization">{organization.name}</p>}
-        <Agenda key={organization.id} organization={organization} />
+        <nav className="views" aria-label="Secciones">
+          <button aria-pressed={view === 'agenda'} onClick={() => setView('agenda')}>Agenda</button>
+          <button aria-pressed={view === 'updates'} onClick={() => setView('updates')}>Avisos</button>
+        </nav>
+        {view === 'agenda'
+          ? <Agenda key={organization.id} organization={organization} />
+          : <Updates key={organization.id} client={client!} orgId={organization.id} timezone={organization.timezone} />}
       </>}
   </>;
 }
