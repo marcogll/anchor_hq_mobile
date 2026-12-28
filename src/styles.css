@@ -45,3 +45,31 @@ button:disabled { opacity: .55; cursor: default; }
 .views button { flex: 1; }
 .update { display: grid; gap: .35rem; text-align: left; width: 100%; border: 0; padding: 1rem; }
 .update small { color: #4b6157; }
+main { max-width: 76rem; }
+.login { max-width: 28rem; margin-inline: auto; }
+.calendar-toolbar { padding: .6rem; border: 1px solid #ded9cd; background: #fff; border-radius: 1rem; }
+.calendar-toolbar .navigation { justify-content: flex-start; gap: .35rem; margin: 0; }
+.calendar-toolbar .navigation strong { padding-inline-start: .35rem; }
+.calendar-views { margin: .55rem 0 0; }
+.calendar-views button { flex: 0 1 auto; }
+.calendar-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11rem, 1fr); gap: 1px; overflow-x: auto; margin-top: 1rem; background: #ded9cd; border: 1px solid #ded9cd; border-radius: 1rem; }
+.calendar-week { grid-auto-columns: minmax(9rem, 1fr); }
+.calendar-day { background: #fff; min-height: 11rem; }
+.calendar-day h2 { margin: 0; padding: .85rem .6rem; font: 700 .9rem system-ui, sans-serif; text-transform: capitalize; border-bottom: 1px solid #ded9cd; }
+.day-empty { padding: 0 .6rem; color: #4b6157; font-size: .82rem; }
+.calendar-blocks { display: grid; gap: .4rem; list-style: none; margin: 0; padding: .5rem; }
+.service-block { display: flex; flex-wrap: wrap; gap: .22rem .42rem; width: 100%; border: 1px solid #c090be; border-radius: .55rem; background: #e9cce7; color: #35233a; text-align: left; align-items: baseline; }
+.service-block time { font-variant-numeric: tabular-nums; font-weight: 700; }
+.service-block small { flex-basis: 100%; }
+.month-grid { max-width: 34rem; margin-top: 1rem; }
+@media (max-width: 480px) {
+  .calendar-board { grid-auto-columns: minmax(9.25rem, 1fr); }
+  .calendar-board:has(> :only-child) { grid-auto-columns: 1fr; }
+  .calendar-toolbar .navigation strong { font-size: .88rem; }
+}
+:root { color: #2c2b29; background: #f3efe7; }
+.primary, [aria-pressed="true"] { background: #c3a66d; border-color: #a68a52; color: #2c2111; }
+.calendar-toolbar { border-color: #dbd1c2; }
+.calendar-toolbar .navigation button { border-color: transparent; }
+.calendar-board { border-color: #dbd1c2; background: #dbd1c2; }
+.calendar-day h2 { border-color: #dbd1c2; }

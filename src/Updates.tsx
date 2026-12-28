@@ -7,6 +7,7 @@ export type Appointment = {
   ends_at: string;
   status: string;
   services: string[];
+  blocks: { id: string; name: string; starts_at: string }[];
   client_name: string | null;
   branch: string;
   timezone: string;
@@ -76,7 +77,7 @@ export function Updates({ client, orgId, timezone }: {
     setOpenError('');
     setSelected(undefined);
     try {
-      const { data, error } = await client.rpc('mobile_staff_agenda_details', {
+      const { data, error } = await client.rpc('mobile_staff_calendar', {
         p_org: orgId, p_appointment: update.appointment_id,
       }).maybeSingle<Appointment>();
       if (error) throw error;

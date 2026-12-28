@@ -71,7 +71,8 @@ function Login() {
 function Agenda({ organization }: { organization: Organization }) {
   const today = dateKey(new Date(), organization.timezone);
   const [selectedDay, setSelectedDay] = useState(today);
-  const [result, setResult] = useState<{ month: string; rows: Appointment[] }>();
+  const [view, setView] = useState<'day' | 'three' | 'week' | 'month'>('three');
+  const [result, setResult] = useState<{ range: string; rows: Appointment[] }>();
   const [error, setError] = useState(false);
   const [detail, setDetail] = useState('');
   const month = selectedDay.slice(0, 7) + '-01';
@@ -79,6 +80,10 @@ function Agenda({ organization }: { organization: Organization }) {
   const nextMonthDate = new Date(monthDate);
   nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
   const nextMonth = nextMonthDate.toISOString().slice(0, 10);
+  const span = view === 'day' ? 1 : view === 'three' ? 3 : 7;
+  const start = view === 'month' ? month : selectedDay;
+  const end = view === 'month' ? nextMonth : addDays(start, span);
+  const range = start + '/' + end;
 
   useEffect(() => {
     let current = true;
@@ -86,16 +91,16 @@ function Agenda({ organization }: { organization: Organization }) {
     async function load() {
       const sequence = ++request;
       try {
-        const { data, error } = await client!.rpc('mobile_staff_agenda_details', {
-          p_org: organization.id, p_start: month, p_end: nextMonth,
+        const { data, error } = await client!.rpc('mobile_staff_calendar', {
+          p_org: organization.id, p_start: start, p_end: end,
         });
         if (!current || sequence !== request) return;
         setError(Boolean(error));
-        setResult({ month, rows: error ? [] : data as Appointment[] });
+        setResult({ range, rows: error ? [] : data as Appointment[] });
       } catch {
         if (!current || sequence !== request) return;
         setError(true);
-        setResult({ month, rows: [] });
+        setResult({ range, rows: [] });
       }
     }
     void load();
@@ -106,20 +111,21 @@ function Agenda({ organization }: { organization: Organization }) {
       window.removeEventListener('focus', load);
       window.clearInterval(timer);
     };
-  }, [organization.id, month, nextMonth]);
+  }, [organization.id, start, end, range]);
 
   const fullDay = new Intl.DateTimeFormat('es-MX', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const rowsByDay = new Map<string, Appointment[]>();
-  if (result?.month === month) {
-    for (const row of result.rows) {
-      const date = dateKey(new Date(row.starts_at), row.timezone);
-      const existing = rowsByDay.get(date) ?? [];
-      existing.push(row);
-      rowsByDay.set(date, existing);
+  const blocksByDay = new Map<string, { appointment: Appointment; block: Appointment['blocks'][number] }[]>();
+  if (result?.range === range) {
+    for (const appointment of result.rows) {
+      for (const block of appointment.blocks) {
+        const date = dateKey(new Date(block.starts_at), appointment.timezone);
+        const blocks = blocksByDay.get(date) ?? [];
+        blocks.push({ appointment, block });
+        blocksByDay.set(date, blocks);
+      }
     }
   }
-  const rows = rowsByDay.get(selectedDay) ?? [];
   const firstWeekday = (monthDate.getUTCDay() + 6) % 7;
   const monthLength = Number(addDays(nextMonth, -1).slice(-2));
 
@@ -134,48 +140,72 @@ function Agenda({ organization }: { organization: Organization }) {
     selectDay(next.toISOString().slice(0, 10));
   }
 
+  function move(direction: number) {
+    if (view === 'month') changeMonth(direction);
+    else selectDay(addDays(selectedDay, direction * span));
+  }
+
+  const days = view === 'month' ? [selectedDay] : Array.from({ length: span }, (_, index) => addDays(start, index));
+  const shortDay = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const dateLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const dateHeading = view === 'month' ? monthLabel.format(monthDate)
+    : days.length === 1 ? dateLabel.format(new Date(start))
+    : dateLabel.formatRange(new Date(start), new Date(days[days.length - 1]));
+
   return <>
-    <div className="navigation">
-      <button aria-label="Mes anterior" onClick={() => changeMonth(-1)}>‹</button>
-      <strong className="month-title" aria-live="polite">{monthLabel.format(monthDate)}</strong>
-      <button aria-label="Mes siguiente" onClick={() => changeMonth(1)}>›</button>
+    <div className="calendar-toolbar">
+      <div className="navigation">
+        <button aria-label="Período anterior" onClick={() => move(-1)}>‹</button>
+        <button onClick={() => selectDay(today)}>Hoy</button>
+        <button aria-label="Período siguiente" onClick={() => move(1)}>›</button>
+        <strong className="month-title" aria-live="polite">{dateHeading}</strong>
+      </div>
+      <div className="views calendar-views" role="group" aria-label="Vista de calendario">
+        {([['day', 'Día'], ['three', '3 días'], ['week', 'Semana'], ['month', 'Mes']] as const).map(([mode, label]) =>
+          <button key={mode} aria-pressed={view === mode} onClick={() => { setView(mode); setDetail(''); }}>{label}</button>
+        )}
+      </div>
     </div>
-    <div className="month-grid" role="group" aria-label="Calendario mensual">
+    {view === 'month' && <div className="month-grid" role="group" aria-label="Calendario mensual">
       {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => <small key={day}>{day}</small>)}
       {Array.from({ length: firstWeekday }, (_, i) => <span key={i} aria-hidden="true" />)}
       {Array.from({ length: monthLength }, (_, index) => {
         const date = addDays(month, index);
-        const count = rowsByDay.get(date)?.length ?? 0;
+        const hasAppointments = Boolean(blocksByDay.get(date)?.length);
         return <button key={date} type="button" aria-pressed={date === selectedDay}
           aria-current={date === today ? 'date' : undefined}
-          aria-label={fullDay.format(new Date(date)) + (count ? `, ${count} ${count === 1 ? 'cita' : 'citas'}` : '')}
+          aria-label={fullDay.format(new Date(date)) + (hasAppointments ? ', con citas' : '')}
           onClick={() => selectDay(date)}>
-          <span>{index + 1}</span>{count > 0 && <span className="day-dot" aria-hidden="true" />}
+          <span>{index + 1}</span>{hasAppointments && <span className="day-dot" aria-hidden="true" />}
         </button>;
       })}
-    </div>
-    <div className="navigation day-heading">
-      <h2>{fullDay.format(new Date(selectedDay))}</h2>
-      <button className="link" onClick={() => selectDay(today)}>Hoy</button>
-    </div>
-    {result?.month !== month ? <p role="status">Cargando citas…</p> :
+    </div>}
+    {result?.range !== range ? <p role="status">Cargando citas…</p> :
       error ? <p role="alert">No se pudo cargar tu agenda.</p> :
-      !rows.length ? <p className="empty">No tienes citas para este día.</p> :
-      <ul className="appointments">{rows.map((row) => {
-        const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: row.timezone });
-        return <li key={row.id}>
-          <button className="appointment" aria-expanded={detail === row.id}
-            onClick={() => setDetail(detail === row.id ? '' : row.id)}>
-            <span>{time.format(new Date(row.starts_at))}</span>
-            <span className="appointment-summary">
-              <strong>{row.client_name || 'Clienta'}</strong>
-              <span>{row.services.join(' · ')}</span>
-              <small>{statusLabels[row.status] ?? 'Estado actualizado'}</small>
-            </span>
-          </button>
-          {detail === row.id && <p className="details">{row.branch} · hasta las {time.format(new Date(row.ends_at))}</p>}
-        </li>;
-      })}</ul>}
+      <div className={days.length > 3 ? 'calendar-board calendar-week' : 'calendar-board'}>
+        {days.map((date) => {
+          const blocks = (blocksByDay.get(date) ?? []).sort((a, b) =>
+            Date.parse(a.block.starts_at) - Date.parse(b.block.starts_at));
+          return <section className="calendar-day" key={date}>
+            <h2>{shortDay.format(new Date(date))}</h2>
+            {blocks.length === 0 ? <p className="day-empty">Sin citas</p> :
+              <ul className="calendar-blocks">{blocks.map(({ appointment, block }) => {
+                const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: appointment.timezone });
+                const status = statusLabels[appointment.status] ?? 'Estado actualizado';
+                return <li key={block.id}>
+                  <button className="service-block" aria-expanded={detail === block.id}
+                    onClick={() => setDetail(detail === block.id ? '' : block.id)}>
+                    <time dateTime={block.starts_at}>{time.format(new Date(block.starts_at))}</time>
+                    <strong>{appointment.client_name || 'Clienta'}</strong>
+                    <span>{block.name}</span>
+                    <small>{status}</small>
+                  </button>
+                  {detail === block.id && <p className="details">{appointment.branch} · cita hasta las {time.format(new Date(appointment.ends_at))}</p>}
+                </li>;
+              })}</ul>}
+          </section>;
+        })}
+      </div>}
   </>;
 }
 
