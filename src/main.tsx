@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { Updates, type Appointment } from './Updates';
 import { appointmentEntries, availabilityEntries, TeamCalendar, Timeline, type Availability, type Lane } from './Timeline';
+import { DatePicker } from './CalendarControls';
 import './styles.css';
 
 type Organization = { id: string; name: string; timezone: string; personal: boolean; team: boolean };
@@ -159,9 +160,8 @@ function Agenda({ organization }: { organization: Organization }) {
     <div className="calendar-toolbar">
       <div className="navigation">
         <button aria-label="Período anterior" onClick={() => move(-1)}>‹</button>
-        <button onClick={() => selectDay(today)}>Hoy</button>
+        <DatePicker day={selectedDay} today={today} label={dateHeading} onSelect={selectDay} />
         <button aria-label="Período siguiente" onClick={() => move(1)}>›</button>
-        <strong className="month-title" aria-live="polite">{dateHeading}</strong>
       </div>
       <div className="views calendar-views" role="group" aria-label="Vista de calendario">
         {([['day', 'Día'], ['three', '3 días'], ['week', 'Semana'], ['month', 'Mes']] as const).map(([mode, label]) =>
@@ -219,7 +219,7 @@ function Staff({ session }: { session: Session }) {
   const section = organization && (view === 'team' ? organization.team : organization.personal)
     ? view : organization?.team ? 'team' : 'agenda';
   return <>
-    <header><p className="brand">AnchorOS</p><button className="link" onClick={async () => {
+    <header className="app-header"><p className="brand">AnchorOS</p><button className="link" onClick={async () => {
       const { error } = await client!.auth.signOut({ scope: 'local' });
       if (error) window.alert('No se pudo cerrar la sesión.');
     }}>Cerrar sesión</button></header>

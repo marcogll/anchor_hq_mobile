@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { statusLabels, type Appointment } from './Updates';
+import { CalendarSheet, DatePicker, memberInitials, shiftDay } from './CalendarControls';
 
 export type ScheduleBlock = {
   id: string; title: string; branch: string; timezone: string; starts_at: string; ends_at: string;
@@ -74,8 +75,10 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
       <div className="timeline" style={{ '--columns': lanes.length, '--hours': hours.length } as CSSProperties}>
         <div className="timeline-corner" aria-hidden="true" />
         {positioned.map((lane) => <h2 className="timeline-heading" key={lane.id}>
-          {lane.color && /^#[0-9a-f]{6}$/i.test(lane.color) &&
-            <span className="staff-dot" style={{ backgroundColor: lane.color }} />}
+          {lane.color && <span className="staff-initials" aria-hidden="true"
+            style={{ borderColor: /^#[0-9a-f]{6}$/i.test(lane.color) ? lane.color : undefined }}>
+            {memberInitials(lane.name)}
+          </span>}
           {lane.name}
         </h2>)}
         <div className="timeline-hours" aria-hidden="true">
@@ -110,16 +113,15 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
   </>;
 }
 
-function shiftDay(day: string, days: number) {
-  const date = new Date(day + 'T00:00:00Z');
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient; orgId: string; today: string }) {
   const [day, setDay] = useState(today);
   const [result, setResult] = useState<{ day: string; members: TeamMember[]; roster: Availability[]; error: boolean }>();
   const [branch, setBranch] = useState('');
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftBranch, setDraftBranch] = useState('');
+  const [draftSelection, setDraftSelection] = useState<string[] | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -154,29 +156,76 @@ export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient;
     ...member.blocks.map((block) => block.branch),
   ]))].sort();
   const filter = branches.includes(branch) ? branch : '';
-  const lanes = roster.flatMap((member) => {
-    const entries = [
+  const lanesForBranch = (location: string) => roster.filter((member) =>
+    !location || member.branch === location ||
+      (members.get(member.id) ?? []).some((appointment) => appointment.branch === location) ||
+      member.blocks.some((block) => block.branch === location));
+  const matching = lanesForBranch(draftBranch).filter((member) =>
+    member.name.toLocaleLowerCase('es-MX').normalize('NFD').replace(/\p{M}/gu, '')
+      .includes(search.trim().toLocaleLowerCase('es-MX').normalize('NFD').replace(/\p{M}/gu, '')));
+  const lanes = lanesForBranch(filter).filter((member) => selection === null || selection.includes(member.id)).map((member) => ({
+    id: member.id, name: member.name, color: member.color,
+    entries: [
       ...(members.get(member.id) ?? []).flatMap(appointmentEntries),
       ...availabilityEntries(member.blocks),
-    ].filter((entry) => !filter || entry.branch === filter);
-    return !filter || member.branch === filter || entries.length
-      ? [{ id: member.id, name: member.name, color: member.color, entries }] : [];
-  });
+    ].filter((entry) => !filter || entry.branch === filter),
+  }));
+  const heading = new Intl.DateTimeFormat('es-MX', {
+    weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
+  }).format(new Date(day));
+
+  function openFilters() {
+    setDraftBranch(filter);
+    setDraftSelection(selection);
+    setSearch('');
+    setFiltersOpen(true);
+  }
+
   return <>
-    <div className="calendar-toolbar">
+    <div className="calendar-toolbar team-toolbar">
       <div className="navigation">
         <button aria-label="Día anterior" onClick={() => setDay(shiftDay(day, -1))}>‹</button>
-        <input type="date" aria-label="Fecha del equipo" value={day} onChange={(event) => { if (event.target.value) setDay(event.target.value); }} />
+        <DatePicker day={day} today={today} label={heading} onSelect={setDay} />
         <button aria-label="Día siguiente" onClick={() => setDay(shiftDay(day, 1))}>›</button>
-        <button onClick={() => setDay(today)}>Hoy</button>
       </div>
-      {branches.length > 1 && <label>Sucursal<select value={filter} onChange={(event) => setBranch(event.target.value)}>
-        <option value="">Todas</option>
-        {branches.map((name) => <option key={name}>{name}</option>)}
-      </select></label>}
+      <button className="filter-trigger" aria-haspopup="dialog" onClick={openFilters}>
+        Filtros{(selection !== null || filter) && <span className="filter-dot" aria-label="Activos" />}
+      </button>
     </div>
+    {filtersOpen && <CalendarSheet title="Filtrar equipo" onClose={() => setFiltersOpen(false)} footer={<>
+      <button onClick={() => { setDraftBranch(''); setDraftSelection(null); setSearch(''); }}>Restablecer</button>
+      <button className="primary" onClick={() => {
+        setBranch(draftBranch);
+        setSelection(draftSelection);
+        setFiltersOpen(false);
+      }}>Aplicar</button>
+    </>}>
+      <label>Sucursal<select value={draftBranch} onChange={(event) => {
+        setDraftBranch(event.target.value);
+        setDraftSelection(null);
+      }}>
+        <option value="">Todas las sucursales</option>
+        {branches.map((name) => <option key={name}>{name}</option>)}
+      </select></label>
+      <label>Buscar colaboradora<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <div className="filter-list">
+        <label className="person-option"><input type="checkbox" checked={draftSelection === null}
+          onChange={(event) => setDraftSelection(event.target.checked ? null : [])} /> Todo el equipo</label>
+        {matching.map((member) => <label className="person-option" key={member.id}>
+          <input type="checkbox" checked={draftSelection === null || draftSelection.includes(member.id)}
+            onChange={(event) => {
+              const ids = draftSelection ?? lanesForBranch(draftBranch).map((person) => person.id);
+              setDraftSelection(event.target.checked ? [...ids, member.id] : ids.filter((id) => id !== member.id));
+            }} />
+          <span className="staff-initials" aria-hidden="true">{memberInitials(member.name)}</span>
+          <span>{member.name}</span>
+        </label>)}
+        {!matching.length && <p role="status">No se encontraron colaboradoras.</p>}
+      </div>
+    </CalendarSheet>}
     {result?.day !== day ? <p role="status">Cargando citas del equipo…</p>
       : result.error ? <p role="alert">No se pudo cargar el calendario del equipo.</p>
+      : selection !== null && !lanes.length ? <p className="empty">No hay colaboradoras seleccionadas.</p>
       : <Timeline key={day + filter} lanes={lanes.length ? lanes : [{ id: day, name: 'Equipo', entries: [] }]} />}
   </>;
 }
