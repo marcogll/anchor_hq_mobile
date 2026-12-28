@@ -89,3 +89,8 @@ main { max-width: 76rem; }
   .section-tabs { margin: .45rem 0; }
   .timeline { grid-template-columns: 2.9rem repeat(var(--columns), minmax(7rem, 1fr)); }
 }
+.timeline-event[data-status="blocked"] {
+  background: repeating-linear-gradient(135deg, #e0dcd4 0 7px, #ebe7df 7px 14px);
+  color: #3d3830;
+  border-color: #bcb4a8;
+}

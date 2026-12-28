@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { Updates, type Appointment } from './Updates';
-import { TeamCalendar, Timeline } from './Timeline';
+import { appointmentEntries, availabilityEntries, TeamCalendar, Timeline, type Availability, type Lane } from './Timeline';
 import './styles.css';
 
 type Organization = { id: string; name: string; timezone: string; personal: boolean; team: boolean };
@@ -73,7 +73,7 @@ function Agenda({ organization }: { organization: Organization }) {
   const today = dateKey(new Date(), organization.timezone);
   const [selectedDay, setSelectedDay] = useState(today);
   const [view, setView] = useState<'day' | 'three' | 'week' | 'month'>('three');
-  const [result, setResult] = useState<{ range: string; rows: Appointment[] }>();
+  const [result, setResult] = useState<{ range: string; rows: Appointment[]; availability: Availability[] }>();
   const [error, setError] = useState(false);
   const month = selectedDay.slice(0, 7) + '-01';
   const monthDate = new Date(month + 'T00:00:00Z');
@@ -91,16 +91,18 @@ function Agenda({ organization }: { organization: Organization }) {
     async function load() {
       const sequence = ++request;
       try {
-        const { data, error } = await client!.rpc('mobile_staff_calendar', {
-          p_org: organization.id, p_start: start, p_end: end,
-        });
+        const [calendar, availability] = await Promise.all([
+          client!.rpc('mobile_staff_calendar', { p_org: organization.id, p_start: start, p_end: end }),
+          client!.rpc('mobile_calendar_availability', { p_org: organization.id, p_start: start, p_end: end }),
+        ]);
+        const error = Boolean(calendar.error || availability.error);
         if (!current || sequence !== request) return;
         setError(Boolean(error));
-        setResult({ range, rows: error ? [] : data as Appointment[] });
+        setResult({ range, rows: error ? [] : calendar.data as Appointment[], availability: error ? [] : availability.data as Availability[] });
       } catch {
         if (!current || sequence !== request) return;
         setError(true);
-        setResult({ range, rows: [] });
+        setResult({ range, rows: [], availability: [] });
       }
     }
     void load();
@@ -115,15 +117,17 @@ function Agenda({ organization }: { organization: Organization }) {
 
   const fullDay = new Intl.DateTimeFormat('es-MX', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const blocksByDay = new Map<string, { appointment: Appointment; block: Appointment['blocks'][number] }[]>();
+  const blocksByDay = new Map<string, Lane['entries']>();
   if (result?.range === range) {
-    for (const appointment of result.rows) {
-      for (const block of appointment.blocks) {
-        const date = dateKey(new Date(block.starts_at), appointment.timezone);
-        const blocks = blocksByDay.get(date) ?? [];
-        blocks.push({ appointment, block });
-        blocksByDay.set(date, blocks);
-      }
+    const entries = [
+      ...result.rows.flatMap(appointmentEntries),
+      ...result.availability.flatMap((lane) => availabilityEntries(lane.blocks)),
+    ];
+    for (const entry of entries) {
+      const date = dateKey(new Date(entry.starts_at), entry.timezone);
+      const blocks = blocksByDay.get(date) ?? [];
+      blocks.push(entry);
+      blocksByDay.set(date, blocks);
     }
   }
   const firstWeekday = (monthDate.getUTCDay() + 6) % 7;
@@ -170,12 +174,12 @@ function Agenda({ organization }: { organization: Organization }) {
       {Array.from({ length: firstWeekday }, (_, i) => <span key={i} aria-hidden="true" />)}
       {Array.from({ length: monthLength }, (_, index) => {
         const date = addDays(month, index);
-        const hasAppointments = Boolean(blocksByDay.get(date)?.length);
+        const hasEvents = Boolean(blocksByDay.get(date)?.length);
         return <button key={date} type="button" aria-pressed={date === selectedDay}
           aria-current={date === today ? 'date' : undefined}
-          aria-label={fullDay.format(new Date(date)) + (hasAppointments ? ', con citas' : '')}
+          aria-label={fullDay.format(new Date(date)) + (hasEvents ? ', con eventos' : '')}
           onClick={() => selectDay(date)}>
-          <span>{index + 1}</span>{hasAppointments && <span className="day-dot" aria-hidden="true" />}
+          <span>{index + 1}</span>{hasEvents && <span className="day-dot" aria-hidden="true" />}
         </button>;
       })}
     </div>}

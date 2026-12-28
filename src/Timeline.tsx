@@ -2,10 +2,35 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { statusLabels, type Appointment } from './Updates';
 
-type CalendarBlock = Appointment['blocks'][number];
-type Entry = { appointment: Appointment; block: CalendarBlock };
+export type ScheduleBlock = {
+  id: string; title: string; branch: string; timezone: string; starts_at: string; ends_at: string;
+};
+export type Availability = {
+  id: string; name: string; color: string; branch: string | null; blocks: ScheduleBlock[];
+};
+type Entry = ScheduleBlock & { subtitle?: string; status: string };
 export type Lane = { id: string; name: string; color?: string; entries: Entry[] };
-type TeamMember = { id: string; name: string; color: string; appointments: Appointment[] };
+type TeamMember = { id: string; appointments: Appointment[] };
+
+export function appointmentEntries(appointment: Appointment): Entry[] {
+  return appointment.blocks.map((block, index) => ({
+    ...block,
+    title: appointment.client_name || 'Clienta',
+    subtitle: block.name,
+    timezone: appointment.timezone,
+    branch: appointment.branch,
+    status: appointment.status,
+    ends_at: block.ends_at ?? appointment.blocks[index + 1]?.starts_at ?? appointment.ends_at,
+  }));
+}
+
+export function availabilityEntries(blocks: ScheduleBlock[]): Entry[] {
+  return blocks.map((block) => ({ ...block, status: 'blocked' }));
+}
+
+function statusLabel(status: string) {
+  return status === 'blocked' ? 'Horario bloqueado' : statusLabels[status] ?? 'Estado actualizado';
+}
 
 function timeFormat(timeZone: string) {
   return new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone });
@@ -21,16 +46,14 @@ function hourLabel(hour: number) {
 }
 
 export function Timeline({ lanes }: { lanes: Lane[] }) {
-  const [selected, setSelected] = useState<Entry>();
+  const [selected, setSelected] = useState<string>();
   const positioned = lanes.map((lane) => {
     const entries = lane.entries.map((entry) => {
-      const { appointment, block } = entry;
-      const formatter = timeFormat(appointment.timezone);
-      const next = appointment.blocks[appointment.blocks.indexOf(block) + 1];
-      const endTime = block.ends_at ?? next?.starts_at ?? appointment.ends_at;
-      const start = minutes(formatter.format(new Date(block.starts_at)));
-      const end = Math.min(1440, start + Math.max(1, (Date.parse(endTime) - Date.parse(block.starts_at)) / 60000));
-      return { ...entry, start, end, label: formatter.format(new Date(block.starts_at)) + ' – ' + formatter.format(new Date(endTime)) };
+      const formatter = timeFormat(entry.timezone);
+      const from = formatter.format(new Date(entry.starts_at));
+      const start = minutes(from);
+      const end = Math.min(1440, start + Math.max(1, (Date.parse(entry.ends_at) - Date.parse(entry.starts_at)) / 60000));
+      return { ...entry, start, end, label: from + ' – ' + formatter.format(new Date(entry.ends_at)) };
     }).sort((a, b) => a.start - b.start || a.end - b.end);
     const laneEnds: number[] = [];
     return { ...lane, entries: entries.map((entry) => {
@@ -41,11 +64,10 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
     }), tracks: laneEnds.length || 1 };
   });
   const entries = positioned.flatMap((lane) => lane.entries);
-  const first = entries.length ? Math.min(...entries.map((entry) => Math.floor(entry.start / 60))) : 9;
-  const last = entries.length ? Math.max(first + 3, ...entries.map((entry) => Math.ceil(entry.end / 60))) : 17;
+  const first = Math.min(9, ...entries.map((entry) => Math.floor(entry.start / 60)));
+  const last = Math.max(17, ...entries.map((entry) => Math.ceil(entry.end / 60)));
   const hours = Array.from({ length: Math.min(24, last) - first }, (_, index) => index + first);
-  const current = entries.find((entry) => entry.block.id === selected?.block.id);
-  if (!lanes.length || !entries.length) return <p className="empty">No hay citas para este período.</p>;
+  const current = entries.find((entry) => entry.id === selected);
 
   return <>
     <div className="timeline-scroll" aria-label="Calendario por horario" tabIndex={0}>
@@ -61,29 +83,29 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
         </div>
         {positioned.map((lane) => <section className="timeline-lane" key={lane.id} aria-label={lane.name}>
           {lane.entries.map((entry) => {
-            const { appointment, block, start, end, label, track } = entry;
-            const status = statusLabels[appointment.status] ?? 'Estado actualizado';
-            return <button type="button" className="timeline-event" key={block.id}
-              data-status={appointment.status}
+            const { start, end, label, track } = entry;
+            const status = statusLabel(entry.status);
+            return <button type="button" className="timeline-event" key={entry.id}
+              data-status={entry.status}
               style={{
                 top: `${(start - first * 60) / (hours.length * 60) * 100}%`,
                 height: `${(end - start) / (hours.length * 60) * 100}%`,
                 left: `${track / lane.tracks * 100}%`,
                 width: `${100 / lane.tracks}%`,
               }}
-              aria-label={`${label}, ${appointment.client_name || 'Clienta'}, ${block.name}, ${status}`}
-              onClick={() => setSelected(entry)}>
-              <small>{label}</small><strong>{appointment.client_name || 'Clienta'}</strong><span>{block.name}</span>
+              aria-label={[label, entry.title, entry.subtitle, status].filter(Boolean).join(', ')}
+              onClick={() => setSelected(entry.id)}>
+              <small>{label}</small><strong>{entry.title}</strong>{entry.subtitle && <span>{entry.subtitle}</span>}
             </button>;
           })}
         </section>)}
       </div>
     </div>
-    {current && <section className="timeline-detail" aria-label="Detalle de la cita" aria-live="polite">
+    {current && <section className="timeline-detail" aria-label="Detalle del calendario" aria-live="polite">
       <button className="link" onClick={() => setSelected(undefined)}>Cerrar detalle</button>
-      <strong>{current.appointment.client_name || 'Clienta'}</strong>
-      <span>{current.label} · {current.block.name}</span>
-      <span>{current.appointment.branch} · {statusLabels[current.appointment.status] ?? 'Estado actualizado'}</span>
+      <strong>{current.title}</strong>
+      <span>{current.label}{current.subtitle ? ' · ' + current.subtitle : ''}</span>
+      <span>{current.branch} · {statusLabel(current.status)}</span>
     </section>}
   </>;
 }
@@ -96,7 +118,7 @@ function shiftDay(day: string, days: number) {
 
 export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient; orgId: string; today: string }) {
   const [day, setDay] = useState(today);
-  const [result, setResult] = useState<{ day: string; members: TeamMember[]; error: boolean }>();
+  const [result, setResult] = useState<{ day: string; members: TeamMember[]; roster: Availability[]; error: boolean }>();
   const [branch, setBranch] = useState('');
 
   useEffect(() => {
@@ -104,8 +126,15 @@ export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient;
     let request = 0;
     async function load() {
       const id = ++request;
-      const { data, error } = await client.rpc('mobile_team_calendar', { p_org: orgId, p_day: day });
-      if (active && id === request) setResult({ day, members: error ? [] : data as TeamMember[], error: Boolean(error) });
+      const [calendar, availability] = await Promise.all([
+        client.rpc('mobile_team_calendar', { p_org: orgId, p_day: day }),
+        client.rpc('mobile_calendar_availability', { p_org: orgId, p_start: day, p_end: shiftDay(day, 1), p_team: true }),
+      ]);
+      const error = Boolean(calendar.error || availability.error);
+      if (active && id === request) setResult({
+        day, members: error ? [] : calendar.data as TeamMember[],
+        roster: error ? [] : availability.data as Availability[], error,
+      });
     }
     void load();
     window.addEventListener('focus', load);
@@ -117,14 +146,22 @@ export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient;
     };
   }, [client, orgId, day]);
 
-  const members = result?.day === day ? result.members : [];
-  const branches = [...new Set(members.flatMap((member) => member.appointments.map((appointment) => appointment.branch)))].sort();
+  const members = new Map((result?.day === day ? result.members : []).map((member) => [member.id, member.appointments]));
+  const roster = result?.day === day ? result.roster : [];
+  const branches = [...new Set(roster.flatMap((member) => [
+    ...(member.branch ? [member.branch] : []),
+    ...(members.get(member.id) ?? []).map((appointment) => appointment.branch),
+    ...member.blocks.map((block) => block.branch),
+  ]))].sort();
   const filter = branches.includes(branch) ? branch : '';
-  const lanes = members.map((member) => ({
-    id: member.id, name: member.name, color: member.color,
-    entries: member.appointments.filter((appointment) => !filter || appointment.branch === filter)
-      .flatMap((appointment) => appointment.blocks.map((block) => ({ appointment, block }))),
-  })).filter((lane) => lane.entries.length);
+  const lanes = roster.flatMap((member) => {
+    const entries = [
+      ...(members.get(member.id) ?? []).flatMap(appointmentEntries),
+      ...availabilityEntries(member.blocks),
+    ].filter((entry) => !filter || entry.branch === filter);
+    return !filter || member.branch === filter || entries.length
+      ? [{ id: member.id, name: member.name, color: member.color, entries }] : [];
+  });
   return <>
     <div className="calendar-toolbar">
       <div className="navigation">
@@ -140,6 +177,6 @@ export function TeamCalendar({ client, orgId, today }: { client: SupabaseClient;
     </div>
     {result?.day !== day ? <p role="status">Cargando citas del equipo…</p>
       : result.error ? <p role="alert">No se pudo cargar el calendario del equipo.</p>
-      : <Timeline key={day + filter} lanes={lanes} />}
+      : <Timeline key={day + filter} lanes={lanes.length ? lanes : [{ id: day, name: 'Equipo', entries: [] }]} />}
   </>;
 }
