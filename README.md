@@ -6,7 +6,7 @@ Aplicación de colaboradoras para consultar sus citas. Interfaz React y aplicaci
 
 1. Ejecuta `npm ci` y copia `.env.example` a `.env.local`.
 2. Configura la URL y la clave **publicable** del Supabase de AnchorOS.
-3. Aplica `backend/colaboradoras.sql` y luego `backend/appointment-updates.sql` en el entorno de pruebas de AnchorOS, después de sus migraciones. Las funciones requieren un perfil activo, una membresía activa y un registro activo de staff. La agenda solo devuelve citas asignadas a ese perfil, usando la fecha local de la organización.
+3. Aplica `backend/colaboradoras.sql` luego `backend/appointment-updates.sql` y por último `backend/agenda-details.sql` en el entorno de pruebas de AnchorOS, después de sus migraciones. Las funciones requieren un perfil activo, una membresía activa y un registro activo de staff. La agenda solo devuelve citas asignadas a ese perfil, usando la fecha local de la organización.
 4. Ejecuta `npm run dev`. Usa una cuenta de colaboradora existente con correo y contraseña. La recuperación usa el enlace web de AnchorOS, que debe estar permitido en la configuración de Auth.
 5. Ejecuta `npm run build` para verificar TypeScript y compilar la interfaz.
 

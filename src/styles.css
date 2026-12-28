@@ -26,13 +26,19 @@ button:disabled { opacity: .55; cursor: default; }
 .login .link { margin-top: 1rem; }
 .organization { color: #4b6157; }
 .navigation { margin-block: 1.4rem .8rem; }
-.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; }
-.days button { display: grid; gap: .25rem; justify-items: center; padding: .6rem 0; }
-.days strong { font-size: 1.25rem; }
+.month-title, .day-heading h2 { text-transform: capitalize; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+.month-grid small { text-align: center; padding-block: .35rem; }
+.month-grid button { position: relative; border-color: transparent; min-width: 0; padding: .35rem 0 .55rem; }
+.month-grid button[aria-current="date"] { border-color: #547363; font-weight: 700; }
+.day-dot { position: absolute; width: .3rem; height: .3rem; background: currentColor; border-radius: 50%; bottom: .3rem; left: calc(50% - .15rem); }
+.day-heading { gap: .65rem; margin-top: 1.2rem; }
+.day-heading h2 { margin: 0; }
 .appointments { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .appointments li, .empty { background: #fff; border: 1px solid #dce1d7; border-radius: 1rem; }
 .appointment { display: grid; grid-template-columns: 4.25rem 1fr; gap: .4rem; text-align: left; width: 100%; border: 0; padding: 1rem; }
-.appointment small { grid-column: 2; color: #4b6157; }
+.appointment-summary { display: grid; gap: .25rem; min-width: 0; }
+.appointment small { color: #4b6157; }
 .details, .empty { padding: .9rem 1rem; margin: 0; }
 .details { border-top: 1px solid #dce1d7; }
 .views { display: flex; gap: .5rem; margin-block: 1.25rem; }

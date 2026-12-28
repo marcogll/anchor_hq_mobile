@@ -70,25 +70,32 @@ function Login() {
 
 function Agenda({ organization }: { organization: Organization }) {
   const today = dateKey(new Date(), organization.timezone);
-  const [day, setDay] = useState(today);
   const [selectedDay, setSelectedDay] = useState(today);
-  const [result, setResult] = useState<{ day: string; rows: Appointment[] }>();
+  const [result, setResult] = useState<{ month: string; rows: Appointment[] }>();
   const [error, setError] = useState(false);
   const [detail, setDetail] = useState('');
+  const month = selectedDay.slice(0, 7) + '-01';
+  const monthDate = new Date(month + 'T00:00:00Z');
+  const nextMonthDate = new Date(monthDate);
+  nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
+  const nextMonth = nextMonthDate.toISOString().slice(0, 10);
+
   useEffect(() => {
     let current = true;
     let request = 0;
     async function load() {
       const sequence = ++request;
       try {
-        const { data, error } = await client!.rpc('mobile_staff_agenda', { p_org: organization.id, p_day: day });
+        const { data, error } = await client!.rpc('mobile_staff_agenda_details', {
+          p_org: organization.id, p_start: month, p_end: nextMonth,
+        });
         if (!current || sequence !== request) return;
         setError(Boolean(error));
-        setResult({ day, rows: error ? [] : data as Appointment[] });
+        setResult({ month, rows: error ? [] : data as Appointment[] });
       } catch {
         if (!current || sequence !== request) return;
         setError(true);
-        setResult({ day, rows: [] });
+        setResult({ month, rows: [] });
       }
     }
     void load();
@@ -99,35 +106,59 @@ function Agenda({ organization }: { organization: Organization }) {
       window.removeEventListener('focus', load);
       window.clearInterval(timer);
     };
-  }, [organization.id, day]);
+  }, [organization.id, month, nextMonth]);
 
-  const days = Array.from({ length: 7 }, (_, index) => addDays(day, index));
-  const shortDay = new Intl.DateTimeFormat('es-MX', { weekday: 'short', timeZone: 'UTC' });
   const fullDay = new Intl.DateTimeFormat('es-MX', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-  const rows = result?.day === day
-    ? result.rows.filter((row) => dateKey(new Date(row.starts_at), row.timezone) === selectedDay)
-    : undefined;
+  const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const rowsByDay = new Map<string, Appointment[]>();
+  if (result?.month === month) {
+    for (const row of result.rows) {
+      const date = dateKey(new Date(row.starts_at), row.timezone);
+      const existing = rowsByDay.get(date) ?? [];
+      existing.push(row);
+      rowsByDay.set(date, existing);
+    }
+  }
+  const rows = rowsByDay.get(selectedDay) ?? [];
+  const firstWeekday = (monthDate.getUTCDay() + 6) % 7;
+  const monthLength = Number(addDays(nextMonth, -1).slice(-2));
 
-  function changeWeek(next: string) {
-    setDay(next);
+  function selectDay(next: string) {
     setSelectedDay(next);
     setDetail('');
   }
 
+  function changeMonth(offset: number) {
+    const next = new Date(monthDate);
+    next.setUTCMonth(next.getUTCMonth() + offset);
+    selectDay(next.toISOString().slice(0, 10));
+  }
+
   return <>
     <div className="navigation">
-      <button aria-label="Semana anterior" onClick={() => changeWeek(addDays(day, -7))}>‹</button>
-      <button onClick={() => changeWeek(today)}>Hoy</button>
-      <button aria-label="Semana siguiente" onClick={() => changeWeek(addDays(day, 7))}>›</button>
+      <button aria-label="Mes anterior" onClick={() => changeMonth(-1)}>‹</button>
+      <strong className="month-title" aria-live="polite">{monthLabel.format(monthDate)}</strong>
+      <button aria-label="Mes siguiente" onClick={() => changeMonth(1)}>›</button>
     </div>
-    <div className="days" aria-label="Días de la semana">
-      {days.map((date) => <button aria-pressed={date === selectedDay} key={date}
-        onClick={() => { setSelectedDay(date); setDetail(''); }}>
-        <small>{shortDay.format(new Date(date))}</small><strong>{Number(date.slice(-2))}</strong>
-      </button>)}
+    <div className="month-grid" role="group" aria-label="Calendario mensual">
+      {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day) => <small key={day}>{day}</small>)}
+      {Array.from({ length: firstWeekday }, (_, i) => <span key={i} aria-hidden="true" />)}
+      {Array.from({ length: monthLength }, (_, index) => {
+        const date = addDays(month, index);
+        const count = rowsByDay.get(date)?.length ?? 0;
+        return <button key={date} type="button" aria-pressed={date === selectedDay}
+          aria-current={date === today ? 'date' : undefined}
+          aria-label={fullDay.format(new Date(date)) + (count ? `, ${count} ${count === 1 ? 'cita' : 'citas'}` : '')}
+          onClick={() => selectDay(date)}>
+          <span>{index + 1}</span>{count > 0 && <span className="day-dot" aria-hidden="true" />}
+        </button>;
+      })}
     </div>
-    <h2>{fullDay.format(new Date(selectedDay))}</h2>
-    {!rows ? <p role="status">Cargando citas…</p> :
+    <div className="navigation day-heading">
+      <h2>{fullDay.format(new Date(selectedDay))}</h2>
+      <button className="link" onClick={() => selectDay(today)}>Hoy</button>
+    </div>
+    {result?.month !== month ? <p role="status">Cargando citas…</p> :
       error ? <p role="alert">No se pudo cargar tu agenda.</p> :
       !rows.length ? <p className="empty">No tienes citas para este día.</p> :
       <ul className="appointments">{rows.map((row) => {
@@ -136,8 +167,11 @@ function Agenda({ organization }: { organization: Organization }) {
           <button className="appointment" aria-expanded={detail === row.id}
             onClick={() => setDetail(detail === row.id ? '' : row.id)}>
             <span>{time.format(new Date(row.starts_at))}</span>
-            <strong>{row.service}</strong>
-            <small>{statusLabels[row.status] ?? 'Estado actualizado'}</small>
+            <span className="appointment-summary">
+              <strong>{row.client_name || 'Clienta'}</strong>
+              <span>{row.services.join(' · ')}</span>
+              <small>{statusLabels[row.status] ?? 'Estado actualizado'}</small>
+            </span>
           </button>
           {detail === row.id && <p className="details">{row.branch} · hasta las {time.format(new Date(row.ends_at))}</p>}
         </li>;

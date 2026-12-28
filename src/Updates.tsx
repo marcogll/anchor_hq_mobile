@@ -6,7 +6,8 @@ export type Appointment = {
   starts_at: string;
   ends_at: string;
   status: string;
-  service: string;
+  services: string[];
+  client_name: string | null;
   branch: string;
   timezone: string;
 };
@@ -75,8 +76,8 @@ export function Updates({ client, orgId, timezone }: {
     setOpenError('');
     setSelected(undefined);
     try {
-      const { data, error } = await client.rpc('mobile_staff_update_appointment', {
-        p_org: orgId, p_id: update.appointment_id,
+      const { data, error } = await client.rpc('mobile_staff_agenda_details', {
+        p_org: orgId, p_appointment: update.appointment_id,
       }).maybeSingle<Appointment>();
       if (error) throw error;
       setSelected({ id: update.id, appointment: data });
@@ -114,7 +115,8 @@ export function Updates({ client, orgId, timezone }: {
           </button>
           {opening === update.id && <p className="details" role="status">Cargando cita…</p>}
           {detail && <p className="details">{detail.appointment
-            ? <>{detail.appointment.service} · {detail.appointment.branch}<br />
+            ? <>{detail.appointment.client_name || 'Clienta'} · {detail.appointment.branch}<br />
+              {detail.appointment.services.join(' · ')}<br />
               {format.format(new Date(detail.appointment.starts_at))} · {statusLabels[detail.appointment.status] ?? 'Estado actualizado'}</>
             : 'Esta cita ya no está disponible en tu agenda.'}</p>}
         </li>;
