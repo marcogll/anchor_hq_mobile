@@ -145,3 +145,6 @@ main { max-width: 76rem; }
   }
   .timeline-detail { bottom: calc(3.35rem + env(safe-area-inset-bottom)); }
 }
+.sheet-body { min-height: 0; grid-template-columns: minmax(0, 1fr); }
+.date-shortcuts { min-width: 0; padding-bottom: .2rem; }
+.date-shortcuts button { flex: 0 0 auto; }
