@@ -7,7 +7,7 @@ export type Appointment = {
   ends_at: string;
   status: string;
   services: string[];
-  blocks: { id: string; name: string; starts_at: string }[];
+  blocks: { id: string; name: string; starts_at: string; ends_at?: string }[];
   client_name: string | null;
   branch: string;
   timezone: string;

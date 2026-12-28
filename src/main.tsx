@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient, type Session } from '@supabase/supabase-js';
-import { Updates, statusLabels, type Appointment } from './Updates';
+import { Updates, type Appointment } from './Updates';
+import { TeamCalendar, Timeline } from './Timeline';
 import './styles.css';
 
-type Organization = { id: string; name: string; timezone: string };
+type Organization = { id: string; name: string; timezone: string; personal: boolean; team: boolean };
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -74,7 +75,6 @@ function Agenda({ organization }: { organization: Organization }) {
   const [view, setView] = useState<'day' | 'three' | 'week' | 'month'>('three');
   const [result, setResult] = useState<{ range: string; rows: Appointment[] }>();
   const [error, setError] = useState(false);
-  const [detail, setDetail] = useState('');
   const month = selectedDay.slice(0, 7) + '-01';
   const monthDate = new Date(month + 'T00:00:00Z');
   const nextMonthDate = new Date(monthDate);
@@ -131,7 +131,6 @@ function Agenda({ organization }: { organization: Organization }) {
 
   function selectDay(next: string) {
     setSelectedDay(next);
-    setDetail('');
   }
 
   function changeMonth(offset: number) {
@@ -162,7 +161,7 @@ function Agenda({ organization }: { organization: Organization }) {
       </div>
       <div className="views calendar-views" role="group" aria-label="Vista de calendario">
         {([['day', 'Día'], ['three', '3 días'], ['week', 'Semana'], ['month', 'Mes']] as const).map(([mode, label]) =>
-          <button key={mode} aria-pressed={view === mode} onClick={() => { setView(mode); setDetail(''); }}>{label}</button>
+          <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{label}</button>
         )}
       </div>
     </div>
@@ -182,30 +181,9 @@ function Agenda({ organization }: { organization: Organization }) {
     </div>}
     {result?.range !== range ? <p role="status">Cargando citas…</p> :
       error ? <p role="alert">No se pudo cargar tu agenda.</p> :
-      <div className={days.length > 3 ? 'calendar-board calendar-week' : 'calendar-board'}>
-        {days.map((date) => {
-          const blocks = (blocksByDay.get(date) ?? []).sort((a, b) =>
-            Date.parse(a.block.starts_at) - Date.parse(b.block.starts_at));
-          return <section className="calendar-day" key={date}>
-            <h2>{shortDay.format(new Date(date))}</h2>
-            {blocks.length === 0 ? <p className="day-empty">Sin citas</p> :
-              <ul className="calendar-blocks">{blocks.map(({ appointment, block }) => {
-                const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: appointment.timezone });
-                const status = statusLabels[appointment.status] ?? 'Estado actualizado';
-                return <li key={block.id}>
-                  <button className="service-block" aria-expanded={detail === block.id}
-                    onClick={() => setDetail(detail === block.id ? '' : block.id)}>
-                    <time dateTime={block.starts_at}>{time.format(new Date(block.starts_at))}</time>
-                    <strong>{appointment.client_name || 'Clienta'}</strong>
-                    <span>{block.name}</span>
-                    <small>{status}</small>
-                  </button>
-                  {detail === block.id && <p className="details">{appointment.branch} · cita hasta las {time.format(new Date(appointment.ends_at))}</p>}
-                </li>;
-              })}</ul>}
-          </section>;
-        })}
-      </div>}
+      <Timeline key={range + selectedDay} lanes={days.map((date) => ({
+        id: date, name: shortDay.format(new Date(date)), entries: blocksByDay.get(date) ?? [],
+      }))} />}
   </>;
 }
 
@@ -214,12 +192,12 @@ function Staff({ session }: { session: Session }) {
   const [orgId, setOrgId] = useState('');
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState<'agenda' | 'updates'>('agenda');
+  const [view, setView] = useState<'agenda' | 'updates' | 'team'>('agenda');
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const { data, error } = await client!.rpc('mobile_staff_organizations');
+        const { data, error } = await client!.rpc('mobile_calendar_organizations');
         if (error) throw error;
         if (!active) return;
         const rows = data as Organization[];
@@ -234,12 +212,14 @@ function Staff({ session }: { session: Session }) {
   }, [session.user.id, attempt]);
 
   const organization = organizations?.find((row) => row.id === orgId);
+  const section = organization && (view === 'team' ? organization.team : organization.personal)
+    ? view : organization?.team ? 'team' : 'agenda';
   return <>
     <header><p className="brand">AnchorOS</p><button className="link" onClick={async () => {
       const { error } = await client!.auth.signOut({ scope: 'local' });
       if (error) window.alert('No se pudo cerrar la sesión.');
     }}>Cerrar sesión</button></header>
-    <h1>{view === 'agenda' ? 'Mi agenda' : 'Avisos'}</h1>
+    <h1>{section === 'team' ? 'Agenda del equipo' : section === 'updates' ? 'Avisos' : 'Mi agenda'}</h1>
     {error ? <p role="alert">No se pudo verificar tu acceso. <button onClick={() => {
       setError(false);
       setAttempt(attempt + 1);
@@ -252,13 +232,16 @@ function Staff({ session }: { session: Session }) {
             {organizations.map((org) => <option value={org.id} key={org.id}>{org.name}</option>)}
           </select></label>
           : <p className="organization">{organization.name}</p>}
-        <nav className="views" aria-label="Secciones">
-          <button aria-pressed={view === 'agenda'} onClick={() => setView('agenda')}>Agenda</button>
-          <button aria-pressed={view === 'updates'} onClick={() => setView('updates')}>Avisos</button>
+        <nav className="views section-tabs" aria-label="Secciones">
+          {organization.personal && <button aria-pressed={section === 'agenda'} onClick={() => setView('agenda')}>Mi agenda</button>}
+          {organization.team && <button aria-pressed={section === 'team'} onClick={() => setView('team')}>Equipo</button>}
+          {organization.personal && <button aria-pressed={section === 'updates'} onClick={() => setView('updates')}>Avisos</button>}
         </nav>
-        {view === 'agenda'
-          ? <Agenda key={organization.id} organization={organization} />
-          : <Updates key={organization.id} client={client!} orgId={organization.id} timezone={organization.timezone} />}
+        {section === 'team'
+          ? <TeamCalendar key={organization.id} client={client!} orgId={organization.id} today={dateKey(new Date(), organization.timezone)} />
+          : section === 'agenda'
+            ? <Agenda key={organization.id} organization={organization} />
+            : <Updates key={organization.id} client={client!} orgId={organization.id} timezone={organization.timezone} />}
       </>}
   </>;
 }
