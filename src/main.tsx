@@ -191,6 +191,19 @@ function Agenda({ organization }: { organization: Organization }) {
   </>;
 }
 
+const sectionPaths = {
+  agenda: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" /></>,
+  team: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2" /></>,
+  updates: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" /></>,
+};
+
+function SectionIcon({ section }: { section: keyof typeof sectionPaths }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"
+    fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    {sectionPaths[section]}
+  </svg>;
+}
+
 function Staff({ session }: { session: Session }) {
   const [organizations, setOrganizations] = useState<Organization[]>();
   const [orgId, setOrgId] = useState('');
@@ -237,9 +250,9 @@ function Staff({ session }: { session: Session }) {
           </select></label>
           : <p className="organization">{organization.name}</p>}
         <nav className="views section-tabs" aria-label="Secciones">
-          {organization.personal && <button aria-pressed={section === 'agenda'} onClick={() => setView('agenda')}>Mi agenda</button>}
-          {organization.team && <button aria-pressed={section === 'team'} onClick={() => setView('team')}>Equipo</button>}
-          {organization.personal && <button aria-pressed={section === 'updates'} onClick={() => setView('updates')}>Avisos</button>}
+          {organization.personal && <button aria-pressed={section === 'agenda'} onClick={() => setView('agenda')}><SectionIcon section="agenda" />Mi agenda</button>}
+          {organization.team && <button aria-pressed={section === 'team'} onClick={() => setView('team')}><SectionIcon section="team" />Equipo</button>}
+          {organization.personal && <button aria-pressed={section === 'updates'} onClick={() => setView('updates')}><SectionIcon section="updates" />Avisos</button>}
         </nav>
         {section === 'team'
           ? <TeamCalendar key={organization.id} client={client!} orgId={organization.id} today={dateKey(new Date(), organization.timezone)} />

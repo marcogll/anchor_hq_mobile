@@ -17,7 +17,13 @@ export function CalendarSheet({ title, onClose, children, footer }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    dialog.current?.showModal();
+    const panel = dialog.current;
+    const trigger = document.activeElement;
+    panel?.showModal();
+    return () => {
+      panel?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, []);
 
   return <dialog className="calendar-sheet" ref={dialog} aria-label={title}

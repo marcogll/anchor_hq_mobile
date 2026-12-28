@@ -48,6 +48,7 @@ function hourLabel(hour: number) {
 
 export function Timeline({ lanes }: { lanes: Lane[] }) {
   const [selected, setSelected] = useState<string>();
+  const [display, setDisplay] = useState<'grid' | 'list'>('grid');
   const positioned = lanes.map((lane) => {
     const entries = lane.entries.map((entry) => {
       const formatter = timeFormat(entry.timezone);
@@ -71,7 +72,26 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
   const current = entries.find((entry) => entry.id === selected);
 
   return <>
-    <div className="timeline-scroll" aria-label="Calendario por horario" tabIndex={0}>
+    <div className="timeline-tools">
+      <p aria-live="polite">{entries.length === 0 ? 'Sin citas ni bloqueos' : 'Citas y bloqueos'}</p>
+      <div className="display-switch" role="group" aria-label="Formato de agenda">
+        <button aria-pressed={display === 'grid'} onClick={() => setDisplay('grid')}>Horario</button>
+        <button aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>Lista</button>
+      </div>
+    </div>
+    {display === 'list' ? <div className="agenda-list">
+      {positioned.map((lane) => <section key={lane.id} aria-label={lane.name}>
+        <h2>{lane.name}</h2>
+        {lane.entries.length ? <ul>{lane.entries.map((entry) => <li key={entry.id}>
+          <button aria-haspopup="dialog" onClick={() => setSelected(entry.id)}>
+            <span className="list-time">{entry.label}</span>
+            <strong>{entry.title}</strong>
+            {entry.subtitle && <span>{entry.subtitle}</span>}
+            <small>{statusLabel(entry.status)}</small>
+          </button>
+        </li>)}</ul> : <p>Sin citas ni bloqueos</p>}
+      </section>)}
+    </div> : <div className="timeline-scroll" aria-label="Calendario por horario" tabIndex={0}>
       <div className="timeline" style={{ '--columns': lanes.length, '--hours': hours.length } as CSSProperties}>
         <div className="timeline-corner" aria-hidden="true" />
         {positioned.map((lane) => <h2 className="timeline-heading" key={lane.id}>
@@ -97,19 +117,22 @@ export function Timeline({ lanes }: { lanes: Lane[] }) {
                 width: `${100 / lane.tracks}%`,
               }}
               aria-label={[label, entry.title, entry.subtitle, status].filter(Boolean).join(', ')}
-              onClick={() => setSelected(entry.id)}>
+              aria-haspopup="dialog" onClick={() => setSelected(entry.id)}>
               <small>{label}</small><strong>{entry.title}</strong>{entry.subtitle && <span>{entry.subtitle}</span>}
+              {end - start >= 50 && <small className="event-state">{status}</small>}
             </button>;
           })}
         </section>)}
       </div>
-    </div>
-    {current && <section className="timeline-detail" aria-label="Detalle del calendario" aria-live="polite">
-      <button className="link" onClick={() => setSelected(undefined)}>Cerrar detalle</button>
-      <strong>{current.title}</strong>
-      <span>{current.label}{current.subtitle ? ' · ' + current.subtitle : ''}</span>
-      <span>{current.branch} · {statusLabel(current.status)}</span>
-    </section>}
+    </div>}
+    {current && <CalendarSheet title={current.title} onClose={() => setSelected(undefined)}>
+      <dl className="event-detail">
+        <div><dt>Horario</dt><dd>{current.label}</dd></div>
+        {current.subtitle && <div><dt>Servicio</dt><dd>{current.subtitle}</dd></div>}
+        <div><dt>Sucursal</dt><dd>{current.branch}</dd></div>
+        <div><dt>Estado</dt><dd>{statusLabel(current.status)}</dd></div>
+      </dl>
+    </CalendarSheet>}
   </>;
 }
 
